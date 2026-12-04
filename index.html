@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>POCKET AI PRO - AO + AROON</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 18px;
+  background: #0b1220;
+  color: #f1f5f9;
+  font-family: Arial, sans-serif;
+}
+
+.container {
+  max-width: 850px;
+  margin: auto;
+}
+
+h1 {
+  color: #38bdf8;
+}
+
+.panel {
+  background: #172235;
+  border: 1px solid #334155;
+  border-radius: 14px;
+  padding: 18px;
+  margin: 18px 0;
+}
+
+select, textarea, button {
+  width: 100%;
+  padding: 13px;
+  margin-top: 10px;
+  border-radius: 8px;
+  font-size: 15px;
+}
+
+select, textarea {
+  background: #0b1220;
+  color: white;
+  border: 1px solid #475569;
+}
+
+textarea {
+  min-height: 230px;
+  font-family: monospace;
+  font-size: 13px;
+}
+
+button {
+  background: #0284c7;
+  color: white;
+  border: none;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+}
+
+.result {
+  font-size: 30px;
+  font-weight: bold;
+  margin: 15px 0;
+}
+
+.CALL { color: #22c55e; }
+.PUT { color: #ef4444; }
+.WAIT { color: #facc15; }
+
+.metric {
+  padding: 12px;
+  background: #0b1220;
+  border-radius: 8px;
+  margin-top: 8px;
+}
+
+.small {
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.market-result {
+  border-top: 1px solid #334155;
+  padding: 12px 0;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <h1>POCKET AI PRO</h1>
+  <p>Awesome Oscillator + Aroon Signal Engine</p>
+
+  <div class="panel">
+    <h3>Market selection</h3>
+
+    <label for="pair">Currency pair</label>
+
+    <select id="pair">
+      <option>EUR/USD OTC</option>
+      <option>GBP/USD OTC</option>
+      <option>USD/JPY OTC</option>
+      <option>AUD/USD OTC</option>
+      <option>EUR/GBP OTC</option>
+      <option>USD/CHF OTC</option>
+      <option>EUR/JPY OTC</option>
+      <option>GBP/JPY OTC</option>
+      <option>NZD/USD OTC</option>
+      <option>EUR/USD</option>
+      <option>GBP/USD</option>
+      <option>USD/JPY</option>
+      <option>AUD/USD</option>
+    </select>
+
+    <p class="small">
+      Choose the same currency pair and timeframe
+      as your Pocket Option chart.
+    </p>
+  </div>
+
+  <div class="panel">
+    <h3>Market candles</h3>
+
+    <p class="small">
+      Enter at least 60 candles, oldest first.
+      You can analyze one pair using a JSON array,
+      or multiple pairs using a JSON object.
+    </p>
+
+    <textarea id="candles"
+      placeholder='Paste your 60 candle JSON data here'></textarea>
+
+    <button id="analyzeBtn" onclick="analyzeMarket()">
+      ANALYZE MARKET
+    </button>
+  </div>
+
+  <div class="panel" id="output">
+    <h3>Trading signals</h3>
+    <p class="small">
+      Your market analysis will appear here.
+    </p>
+  </div>
+
+</div>
+
+<script>
+async function analyzeMarket() {
+  const button = document.getElementById("analyzeBtn");
+  const output = document.getElementById("output");
+  const pair = document.getElementById("pair").value;
+
+  button.disabled = true;
+  button.textContent = "ANALYZING...";
+
+  output.textContent = "Analyzing market candles...";
+
+  try {
+    const parsed = JSON.parse(
+      document.getElementById("candles").value
+    );
+
+    let payload;
+
+    if (Array.isArray(parsed)) {
+      payload = { pair, candles: parsed };
+    } else if (
+      parsed &&
+      typeof parsed === "object"
+    ) {
+      payload = { markets: parsed };
+    } else {
+      throw new Error("Invalid candle JSON format.");
+    }
+
+    const response = await fetch(
+      "/.netlify/functions/analyze",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || "Analysis failed.");
+    }
+
+    output.innerHTML = "<h3>Trading signals</h3>";
+
+    for (const [market, result] of Object.entries(data.results)) {
+
+      const ao = result.awesomeOscillator;
+      const aroon = result.aroon;
+
+      const section = document.createElement("div");
+      section.className = "market-result";
+
+      const heading = document.createElement("h3");
+      heading.textContent = market;
+
+      const signal = document.createElement("div");
+      signal.className = "result " + result.signal;
+      signal.textContent = result.signal;
+
+      const metrics = document.createElement("div");
+
+      metrics.innerHTML = `
+        <div class="metric">
+          Awesome Oscillator: ${ao.current}
+        </div>
+        <div class="metric">
+          Previous AO: ${ao.previous}
+        </div>
+        <div class="metric">
+          Aroon Up: ${aroon.up}
+        </div>
+        <div class="metric">
+          Aroon Down: ${aroon.down}
+        </div>
+        <div class="metric">
+          Candles analyzed: ${result.candlesAnalyzed}
+        </div>
+      `;
+
+      const explanation = document.createElement("p");
+      explanation.className = "small";
+      explanation.textContent =
+        result.reasons.join(" | ");
+
+      const timing = document.createElement("p");
+      timing.className = "small";
+      timing.textContent =
+        "Timeframe: " + result.timeframe +
+        " | Expiration: " + result.expiration;
+
+      section.append(
+        heading,
+        signal,
+        metrics,
+        explanation,
+        timing
+      );
+
+      output.appendChild(section);
+    }
+
+  } catch (error) {
+    output.textContent = "Analysis error: " + error.message;
+    output.style.color = "#f87171";
+  } finally {
+    button.disabled = false;
+    button.textContent = "ANALYZE MARKET";
+  }
+}
+</script>
+
+</body>
+</html>
